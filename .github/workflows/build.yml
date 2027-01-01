@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
+        with: { python-version: '3.13' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - run: unzip -o tortoiseclip.zip -d project
@@ -42,7 +42,21 @@ jobs:
         run: |
           mkdir -p project/app/src/main/jniLibs/arm64-v8a
           cp ffbin/*.so project/app/src/main/jniLibs/arm64-v8a/
-      - run: gradle -p project assembleDebug
+      - name: QuickJS compile karo (YouTube ke liye)
+        run: |
+          git clone --depth 1 -b v0.12.0 https://github.com/quickjs-ng/quickjs.git qjs
+          cmake -S qjs -B qjs/build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
+            -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384
+          cmake --build qjs/build --target qjs_exe -j$(nproc)
+          cp qjs/build/qjs project/app/src/main/jniLibs/arm64-v8a/libqjs.so
+      - name: APK banao
+        run: |
+          gradle -p project assembleDebug || {
+            echo "::warning::curl_cffi ke saath build fail hua, uske bina bana rahe hain"
+            gradle -p project assembleDebug -PnoCffi
+          }
       - run: mv project/app/build/outputs/apk/debug/app-debug.apk TortoiseClip.apk
       - uses: actions/upload-artifact@v4
         with:
